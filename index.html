@@ -526,13 +526,8 @@ function drawPhotoLayer(ctx, w, h) {
   if (state.photoCutout) {
     ctx.fillStyle = state.fond;
     ctx.fillRect(0, 0, w, h);
-    const ir = state.photoCutout.width / state.photoCutout.height;
-    const cr = w / h;
-    let baseW, baseH;
-    if (ir > cr) { baseH = h; baseW = baseH * ir; }
-    else { baseW = w; baseH = baseW / ir; }
-    const drawW = baseW * state.zoom;
-    const drawH = baseH * state.zoom;
+    const drawW = w * state.zoom;
+    const drawH = h * state.zoom;
     const x = (w - drawW) / 2 + state.panX;
     const y = (h - drawH) / 2 + state.panY;
     ctx.drawImage(state.photoCutout, x, y, drawW, drawH);
@@ -770,8 +765,8 @@ $("btnRemoveBgAi").addEventListener("click", async () => {
     const w = canvasResult.width, h = canvasResult.height;
 
     const tmp = document.createElement("canvas");
-    tmp.width = w; tmp.height = h;
-    tmp.getContext("2d").drawImage(state.photo, 0, 0, w, h);
+tmp.width = w; tmp.height = h;
+drawTransformed(tmp.getContext("2d"), state.photo, w, h, state.zoom, state.panX, state.panY);
 
     await new Promise((resolve, reject) => {
       segmenter.onResults((results) => {
