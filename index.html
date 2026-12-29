@@ -1,0 +1,1066 @@
+﻿<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#13233f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ID PHOTO LEFRANC">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>ID PHOTO LEFRANC — Photo d'identité en ligne</title>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js" crossorigin="anonymous"></script>
+<style>
+:root{
+  --bg:#e9eef3; --ink:#13233f; --card:#fff; --line:#c9d3de;
+  --accent:#ffbf1f; --on-accent:#13233f; --muted:#51627a;
+  --radius:16px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  line-height:1.45; padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  min-height:100vh; display:flex; flex-direction:column;
+}
+button{font:inherit;cursor:pointer}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- HEADER + PROGRESSION ---------- */
+.app-header{
+  background:#13233f; color:#fff; padding:12px 16px;
+  display:flex; align-items:center; gap:10px;
+  position:sticky; top:0; z-index:10;
+}
+.app-header .logo{
+  width:40px;height:40px;border-radius:10px;
+  object-fit:cover;background:#fff;padding:2px;flex:none;
+}
+.app-header h1{font-size:1.05rem;font-weight:800;margin:0;letter-spacing:-.01em}
+.app-header .sub{font-size:.78rem;color:#cfe3f5}
+.progress{height:4px;background:#0d1a2d}
+.progress > div{height:100%;background:var(--accent);width:25%;transition:width .3s}
+
+/* ---------- CONTENEUR ---------- */
+main{flex:1;width:100%;max-width:520px;margin:0 auto;padding:14px}
+.step{display:none;animation:fade .25s ease}
+.step.active{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+h2.step-title{margin:0 0 4px;font-size:1.25rem;font-weight:800}
+p.step-sub{margin:0 0 12px;color:var(--muted);font-size:.9rem}
+
+/* ---------- CARTES ---------- */
+.card{
+  background:var(--card); border:1px solid var(--line);
+  border-radius:var(--radius); padding:14px; margin-bottom:12px;
+}
+label{display:block;font-weight:700;margin-bottom:6px;font-size:.92rem}
+select{
+  width:100%; font:inherit; padding:12px; border-radius:12px;
+  border:1px solid var(--line); background:var(--card); color:var(--ink);
+}
+.format-box{
+  margin-top:12px; padding:12px; border-radius:12px; background:var(--bg);
+  display:flex; justify-content:space-between; align-items:center; gap:8px;
+}
+.format-box b{font-size:1rem}
+.format-box small{color:var(--muted);font-size:.8rem}
+.badge{background:var(--accent);color:var(--on-accent);font-weight:800;
+  padding:4px 10px;border-radius:99px;font-size:.8rem}
+
+/* ---------- BOUTONS ---------- */
+.btn{
+  display:block; width:100%; font-weight:800; padding:14px;
+  border-radius:12px; border:2px solid var(--ink);
+  background:var(--accent); color:var(--on-accent); text-align:center;
+  transition:transform .05s;
+}
+.btn:active{transform:scale(.98)}
+.btn.alt{background:var(--card);color:var(--ink)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn-row{display:flex;gap:10px}
+.btn-row .btn{flex:1}
+.btn:focus-visible,select:focus-visible,input:focus-visible{
+  outline:3px solid var(--accent);outline-offset:2px
+}
+
+/* ---------- ÉTAPE 2 : PHOTO + CADRAGE ---------- */
+.stage-wrap{position:relative}
+.stage{
+  position:relative; margin:0 auto 12px; width:100%;
+  max-width:340px; aspect-ratio:35/45;
+  border:2px solid var(--ink); border-radius:8px; overflow:hidden;
+  background:#fff; touch-action:none; user-select:none;
+}
+.stage canvas{display:block;width:100%;height:100%;object-fit:cover}
+.stage svg.guide{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.zoom-row{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.zoom-row label{flex:0 0 auto;margin:0;font-size:.85rem}
+.zoom-row input[type=range]{flex:1}
+.file-row{display:flex;flex-direction:column;gap:8px}
+.hint-row{display:flex;justify-content:space-between;gap:8px;font-size:.78rem;color:var(--muted);margin-top:4px}
+.mini-btn{background:none;border:0;color:var(--muted);text-decoration:underline;
+  font-size:.82rem;padding:4px;cursor:pointer}
+
+/* ---------- ÉTAPE 3 : RETOUCHE ---------- */
+.controls{display:flex;flex-direction:column;gap:12px}
+.ctrl-row{display:flex;align-items:center;gap:10px}
+.ctrl-row label{flex:0 0 90px;margin:0;font-size:.85rem}
+.ctrl-row input[type=range]{flex:1}
+.bg-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.bg-sw{width:44px;height:44px;border-radius:50%;border:2px solid var(--line);
+  cursor:pointer;padding:0;position:relative}
+.bg-sw[aria-pressed=true]{border:3px solid var(--ink)}
+.bg-sw.bg-white{background:#fff}
+.bg-sw.bg-blue{background:#2a6ed6}
+.bg-sw.bg-gray{background:#9aa4b2}
+.bg-sw.bg-red{background:#c0392b}
+
+/* ---------- ÉTAPE 4 : EXPORT ---------- */
+.preview-result{
+  width:100%;max-width:200px;margin:0 auto 8px;
+  border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff;
+}
+.preview-result canvas{display:block;width:100%;height:auto}
+.sheet-opt{display:flex;gap:6px;margin-top:6px}
+.sheet-opt button{flex:1;padding:9px 4px;border-radius:10px;
+  border:2px solid var(--ink);background:var(--card);font-weight:700;font-size:.88rem}
+.sheet-opt button[aria-pressed=true]{background:var(--accent)}
+.dl-group{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.dl-group .btn{margin:0}
+.dl-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dl-row .btn{padding:12px 10px;font-size:.95rem}
+#step4 .card{margin-bottom:8px;padding:12px}
+#step4 h2.step-title{margin-bottom:2px}
+#step4 p.step-sub{margin-bottom:8px;font-size:.88rem}
+#step4 .btn-row{margin-top:8px}
+#step4 .btn{padding:12px}
+#canvasSheet{
+  max-height:170px;object-fit:contain;width:100%;
+  border:1px solid var(--line);border-radius:8px;
+  margin-top:8px;background:#fff;display:block;
+}
+
+/* ---------- MODAL PAIEMENT ---------- */
+.modal{position:fixed;inset:0;background:rgba(10,20,40,.65);z-index:50;
+  display:flex;align-items:flex-end;justify-content:center;padding:0}
+.modal.hide{display:none}
+.sheet{
+  background:var(--card);width:100%;max-width:520px;
+  border-radius:18px 18px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px));
+  max-height:92vh;overflow:auto;
+}
+.sheet h2{margin:0 0 8px;font-size:1.25rem}
+.price{font-size:2rem;font-weight:800;color:var(--ink);margin:4px 0 10px}
+.price small{font-size:.9rem;font-weight:600;color:var(--muted)}
+.hint{font-size:.85rem;color:var(--muted);margin:8px 0}
+.secure{display:flex;align-items:center;gap:6px;font-size:.8rem;color:var(--muted);margin-top:8px}
+.secure svg{width:16px;height:16px}
+.pay-spinner{width:36px;height:36px;border:4px solid var(--line);
+  border-top-color:var(--accent);border-radius:50%;
+  animation:spin .8s linear infinite;margin:12px auto}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ---------- AIDE ---------- */
+details.help{margin-top:12px;background:var(--card);border:1px solid var(--line);
+  border-radius:var(--radius);padding:10px 14px}
+details.help summary{font-weight:700;cursor:pointer;list-style:none}
+details.help summary::-webkit-details-marker{display:none}
+details.help ul{margin:8px 0 0;padding-left:18px;color:var(--muted);font-size:.88rem}
+
+/* ---------- FOOTER ---------- */
+footer{padding:12px;text-align:center;font-size:.78rem;color:var(--muted)}
+
+/* ---------- FEEDBACK ---------- */
+.toast{
+  position:fixed;left:50%;bottom:20px;transform:translateX(-50%);
+  background:#13233f;color:#fff;padding:12px 18px;border-radius:12px;
+  font-size:.9rem;z-index:60;box-shadow:0 4px 20px rgba(0,0,0,.25);
+  opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw;
+}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <img class="logo" src="icon-192.png" alt="Logo Photo Lefranc"
+       onerror="this.style.display='none';this.insertAdjacentHTML('afterend','<div style=&quot;width:40px;height:40px;border-radius:10px;background:#ffbf1f;color:#13233f;display:grid;place-items:center;font-weight:800;flex:none&quot;>PL</div>')">
+  <div>
+    <h1>ID PHOTO LEFRANC</h1>
+    <div class="sub">Photo d'identité • Visa • Passeport</div>
+  </div>
+</header>
+<div class="progress"><div id="progressBar" aria-hidden="true"></div></div>
+
+<main>
+  <!-- ============ ÉTAPE 1 ============ -->
+  <section id="step1" class="step active" aria-labelledby="t1">
+    <h2 class="step-title" id="t1">1. Votre document</h2>
+    <p class="step-sub">Choisissez le pays et le type de document.</p>
+
+    <div class="card">
+      <label for="pays">Pays</label>
+      <select id="pays" aria-label="Pays"></select>
+
+      <label for="doc" style="margin-top:12px">Type de document</label>
+      <select id="doc" aria-label="Type de document">
+        <option value="cni">Carte nationale d'identité</option>
+        <option value="visa">Visa</option>
+        <option value="passeport">Passeport</option>
+      </select>
+
+      <div class="format-box" id="formatBox">
+        <div>
+          <b id="formatLabel">35 × 45 mm</b><br>
+          <small id="formatRules">Fond blanc • Visage 70-80%</small>
+        </div>
+        <span class="badge" id="formatBg">Fond blanc</span>
+      </div>
+    </div>
+
+    <button class="btn" id="btnNext1">Continuer → Photo</button>
+
+    <details class="help">
+      <summary>💡 Conseils avant de commencer</summary>
+      <ul>
+        <li>Fond uni clair, sans motif ni ombre.</li>
+        <li>Visage centré, regard vers l'objectif.</li>
+        <li>Expression neutre, bouche fermée.</li>
+        <li>Sans lunettes, sans chapeau, sans masque.</li>
+        <li>Lumière douce et uniforme, pas de flash direct.</li>
+      </ul>
+    </details>
+  </section>
+
+  <!-- ============ ÉTAPE 2 ============ -->
+  <section id="step2" class="step" aria-labelledby="t2">
+    <h2 class="step-title" id="t2">2. Prendre ou importer une photo</h2>
+    <p class="step-sub">Glissez pour déplacer, pincez ou utilisez le curseur pour zoomer.</p>
+
+    <div class="stage" id="stage">
+      <canvas id="canvasPreview" width="413" height="531"></canvas>
+      <svg class="guide" viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true">
+        <ellipse cx="50" cy="52" rx="22" ry="30" fill="none" stroke="#ffbf1f" stroke-width="1.2" stroke-dasharray="2 2"/>
+        <line x1="28" y1="52" x2="72" y2="52" stroke="#ffbf1f" stroke-width="1" stroke-dasharray="2 2"/>
+        <line x1="50" y1="22" x2="50" y2="82" stroke="#ffbf1f" stroke-width="1" stroke-dasharray="2 2"/>
+      </svg>
+    </div>
+
+    <div class="card" style="padding:10px">
+      <div class="zoom-row">
+        <label for="zoom">🔍 Zoom</label>
+        <input type="range" id="zoom" min="100" max="300" value="100" aria-label="Zoom">
+        <span id="zoomLabel" style="font-size:.85rem;min-width:44px;text-align:right">100%</span>
+      </div>
+      <div class="hint-row">
+        <span>💡 Glissez l'image pour la déplacer</span>
+        <button type="button" class="mini-btn" id="btnResetPos">Recentrer</button>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn" id="btnCamera">📷 Prendre</button>
+      <button class="btn alt" id="btnImport">📁 Importer</button>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" hidden>
+
+    <div class="btn-row" style="margin-top:12px">
+      <button class="btn alt" id="btnBack2">← Retour</button>
+      <button class="btn" id="btnNext2" disabled>Continuer → Retouche</button>
+    </div>
+  </section>
+
+  <!-- ============ ÉTAPE 3 ============ -->
+  <section id="step3" class="step" aria-labelledby="t3">
+    <h2 class="step-title" id="t3">3. Retouche</h2>
+    <p class="step-sub">Fond, lumière, contraste — tout se fait en direct.</p>
+
+    <div class="stage">
+      <canvas id="canvasEdit" width="413" height="531"></canvas>
+    </div>
+
+    <div class="card">
+      <label>Fond</label>
+      <div class="bg-row" id="bgRow" role="group" aria-label="Couleur de fond">
+        <button class="bg-sw bg-white" data-bg="#ffffff" aria-pressed="true" aria-label="Fond blanc"></button>
+        <button class="bg-sw bg-blue" data-bg="#2a6ed6" aria-pressed="false" aria-label="Fond bleu"></button>
+        <button class="bg-sw bg-gray" data-bg="#9aa4b2" aria-pressed="false" aria-label="Fond gris"></button>
+        <button class="bg-sw bg-red" data-bg="#c0392b" aria-pressed="false" aria-label="Fond rouge"></button>
+      </div>
+      <div class="dl-row" style="margin-top:10px">
+        <button class="btn" id="btnRemoveBgAi">✨ Supprimer le fond (IA)</button>
+        <button class="btn alt" id="btnRemoveBgFast">⚡ Détourage rapide</button>
+      </div>
+      <button class="btn alt" id="btnResetBg" style="margin-top:8px" disabled>↺ Réinitialiser le détourage</button>
+      <p class="hint" id="bgStatus" aria-live="polite" style="margin-top:6px"></p>
+    </div>
+
+    <div class="card controls">
+      <div class="ctrl-row">
+        <label for="brightness">☀ Lumière</label>
+        <input type="range" id="brightness" min="-50" max="50" value="0">
+      </div>
+      <div class="ctrl-row">
+        <label for="contrast">◐ Contraste</label>
+        <input type="range" id="contrast" min="-50" max="50" value="0">
+      </div>
+      <div class="ctrl-row">
+        <label for="saturation">🎨 Saturation</label>
+        <input type="range" id="saturation" min="-50" max="50" value="0">
+      </div>
+      <div class="ctrl-row">
+        <label for="sharpness">🔍 Netteté</label>
+        <input type="range" id="sharpness" min="0" max="100" value="0">
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn alt" id="btnBack3">← Retour</button>
+      <button class="btn" id="btnNext3">Continuer → Export</button>
+    </div>
+  </section>
+
+  <!-- ============ ÉTAPE 4 ============ -->
+  <section id="step4" class="step" aria-labelledby="t4">
+    <h2 class="step-title" id="t4">4. Export</h2>
+    <p class="step-sub">Téléchargez la photo seule ou la planche d'impression.</p>
+
+    <div class="preview-result">
+      <canvas id="canvasResult" width="413" height="531"></canvas>
+    </div>
+
+    <div class="card">
+      <label>Planche d'impression 10 × 15 cm</label>
+      <div class="sheet-opt" id="sheetOpt" role="group">
+        <button data-n="2" aria-pressed="false">2 copies</button>
+        <button data-n="4" aria-pressed="true">4 copies</button>
+        <button data-n="6" aria-pressed="false">6 copies</button>
+        <button data-n="8" aria-pressed="false">8 copies</button>
+      </div>
+      <canvas id="canvasSheet" width="1181" height="1772"></canvas>
+    </div>
+
+    <div class="dl-group">
+      <div class="dl-row">
+        <button class="btn" id="btnDownloadJpg">💾 JPG</button>
+        <button class="btn alt" id="btnDownloadPng">🖼️ PNG</button>
+      </div>
+      <button class="btn alt" id="btnDownloadSheet">📄 Télécharger la planche 10×15</button>
+    </div>
+
+    <div class="btn-row" style="margin-top:8px">
+      <button class="btn alt" id="btnBack4">← Retour</button>
+      <button class="btn alt" id="btnRestart">↻ Recommencer</button>
+    </div>
+  </section>
+</main>
+
+<footer>ID PHOTO LEFRANC — Prototype v2</footer>
+
+<!-- ============ MODAL PAIEMENT ============ -->
+<div class="modal hide" id="payModal" role="dialog" aria-modal="true" aria-labelledby="payTitle">
+  <div class="sheet">
+    <h2 id="payTitle">Télécharger ma photo</h2>
+    <div class="price">500 FCFA <small>— paiement unique</small></div>
+    <p class="hint">Débloque <b>tous</b> les téléchargements : photo JPG, photo PNG, planche d'impression 10×15.</p>
+
+    <button class="btn" id="btnPayNow">Payer 500 FCFA</button>
+    <div id="paySpinner" class="pay-spinner" style="display:none" aria-hidden="true"></div>
+
+    <p class="hint" id="payHint" aria-live="polite"></p>
+
+    <div class="secure">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#51627a" stroke-width="2" aria-hidden="true">
+        <path d="M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6l8-4z"/>
+      </svg>
+      Paiement sécurisé (Mobile Money, carte) — simulé pour le prototype.
+    </div>
+
+    <button class="btn alt" id="btnCancelPay" style="margin-top:10px">Annuler</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ============================================================
+   BASE DE CONNAISSANCES PAYS / DOCUMENTS
+   ============================================================ */
+const FORMATS = {
+  BJ:{nom:"Bénin",documents:{cni:{format:"35x45mm",fond:"blanc",regles:"Normes OACI. Visage 70-80%."},passeport:{format:"35x45mm",fond:"blanc",regles:"Normes OACI. Visage 70-80%."}}},
+  TG:{nom:"Togo",documents:{passeport:{format:"35x45mm",fond:"blanc",regles:"5 photos identiques."},visa:{format:"35x45mm",fond:"blanc",regles:"Visage 70-80%."}}},
+  CI:{nom:"Côte d'Ivoire",documents:{passeport:{format:"35x45mm",fond:"blanc",regles:"Norme ONECI. Lunettes interdites."},cni:{format:"35x45mm",fond:"blanc",regles:"Lunettes interdites."}}},
+  SN:{nom:"Sénégal",documents:{passeport:{format:"35x45mm",fond:"blanc",regles:"Norme ICAO 9303."},cni:{format:"35x45mm",fond:"blanc",regles:"Lunettes autorisées."}}},
+  CM:{nom:"Cameroun",documents:{passeport:{format:"40x50mm",fond:"blanc",regles:"4 photos certifiées."}}},
+  GA:{nom:"Gabon",documents:{passeport:{format:"35x45mm",fond:"gris ou blanc",regles:"Photo couleur récente."}}},
+  CD:{nom:"RD Congo",documents:{passeport:{format:"35x45mm",fond:"blanc",regles:"Enrôlement biométrique."}}},
+  TD:{nom:"Tchad",documents:{passeport:{format:"50x50mm",fond:"blanc",regles:"Lunettes interdites."},cni:{format:"50x50mm",fond:"blanc",regles:"Lunettes interdites."}}},
+  CF:{nom:"Centrafrique",documents:{passeport:{format:"40x40mm",fond:"blanc",regles:"6 photos couleur."}}},
+  MA:{nom:"Maroc",documents:{passeport:{format:"35x45mm",fond:"blanc, bleu ou gris",regles:"Photo récente."}}},
+  DZ:{nom:"Algérie",documents:{passeport:{format:"35x45mm",fond:"blanc",regles:"Tête nue. Expression neutre."}}},
+  TN:{nom:"Tunisie",documents:{passeport:{format:"35x45mm",fond:"blanc",regles:"2 photos couleur."}}},
+  FR:{nom:"France",documents:{cni:{format:"35x45mm",fond:"clair (bleu ou gris clair). Blanc interdit.",regles:"Photo < 6 mois."},passeport:{format:"35x45mm",fond:"clair. Blanc interdit.",regles:"Photo < 6 mois."}}},
+  DE:{nom:"Allemagne",documents:{passeport:{format:"35x45mm",fond:"clair",regles:"Biométrique."}}},
+  ES:{nom:"Espagne",documents:{passeport:{format:"32x26mm",fond:"blanc",regles:"Tête 60-70%."}}},
+  IT:{nom:"Italie",documents:{passeport:{format:"35x45mm",fond:"blanc",regles:"Tête nue. Expression neutre."}}},
+  US:{nom:"États-Unis",documents:{visa:{format:"51x51mm",fond:"blanc",regles:"Tête 25-35 mm."},passeport:{format:"51x51mm",fond:"blanc",regles:"Tête 25-35 mm."}}},
+  CN:{nom:"Chine",documents:{visa:{format:"33x48mm",fond:"blanc",regles:"Tête nue, visage complet."}}},
+  JP:{nom:"Japon",documents:{passeport:{format:"35x45mm",fond:"blanc",regles:"Photo < 6 mois."}}},
+  IN:{nom:"Inde",documents:{visa:{format:"51x51mm",fond:"blanc",regles:"Photo récente."},passeport:{format:"51x51mm",fond:"blanc",regles:"Photo récente."}}}
+};
+
+/* ============================================================
+   ÉTAT GLOBAL
+   ============================================================ */
+const state = {
+  step: 1, pays: "BJ", doc: "passeport", format: {w:35,h:45},
+  fond: "#ffffff", photo: null, photoLoaded: false,
+  photoCutout: null,
+  bgBusy: false,
+  zoom: 1, panX: 0, panY: 0,
+  brightness: 0, contrast: 0, saturation: 0, sharpness: 0,
+  sheetCount: 4, paid: false, stream: null
+};
+
+const $ = (id) => document.getElementById(id);
+const DPI = 300;
+const mmToPx = (mm) => Math.round(mm * DPI / 25.4);
+
+/* ============================================================
+   ÉTAPE 1 — Sélection pays / document
+   ============================================================ */
+const paysSelect = $("pays");
+Object.entries(FORMATS).forEach(([code, data]) => {
+  const opt = document.createElement("option");
+  opt.value = code; opt.textContent = data.nom;
+  paysSelect.appendChild(opt);
+});
+paysSelect.value = "BJ";
+
+function updateFormatInfo() {
+  const p = FORMATS[state.pays];
+  if (!p) return;
+  const doc = p.documents[state.doc] || Object.values(p.documents)[0];
+  if (!doc) return;
+  const m = String(doc.format).match(/(\d+)\s*x\s*(\d+)/i);
+  if (m) state.format = {w:+m[1], h:+m[2]};
+  $("formatLabel").textContent = doc.format.replace("mm"," mm").replace("x"," × ");
+  $("formatRules").textContent = doc.regles + " • Fond " + doc.fond;
+  $("formatBg").textContent = "Fond " + doc.fond.split(" ")[0];
+  resizeCanvases();
+}
+
+paysSelect.addEventListener("change", () => {
+  state.pays = paysSelect.value;
+  const docs = Object.keys(FORMATS[state.pays].documents);
+  const docSel = $("doc");
+  docSel.innerHTML = "";
+  const labels = {cni:"Carte nationale d'identité", visa:"Visa", passeport:"Passeport"};
+  docs.forEach(d => {
+    const o = document.createElement("option");
+    o.value = d; o.textContent = labels[d] || d;
+    docSel.appendChild(o);
+  });
+  state.doc = docs[0];
+  updateFormatInfo();
+});
+$("doc").addEventListener("change", (e) => {
+  state.doc = e.target.value;
+  updateFormatInfo();
+});
+
+$("btnNext1").addEventListener("click", () => goStep(2));
+
+/* ============================================================
+   NAVIGATION ENTRE ÉTAPES
+   ============================================================ */
+function goStep(n) {
+  state.step = n;
+  document.querySelectorAll(".step").forEach(s => s.classList.remove("active"));
+  $("step" + n).classList.add("active");
+  $("progressBar").style.width = (n * 25) + "%";
+  window.scrollTo({top:0, behavior:"smooth"});
+  if (n === 3) renderEdit();
+  if (n === 4) { renderResult(); renderSheet(); }
+}
+
+/* ============================================================
+   ÉTAPE 2 — Capture / Import + Cadrage (zoom + pan)
+   ============================================================ */
+const canvasPreview = $("canvasPreview");
+const ctxPreview = canvasPreview.getContext("2d");
+const stageEl = $("stage");
+
+function resizeCanvases() {
+  const w = mmToPx(state.format.w);
+  const h = mmToPx(state.format.h);
+  [canvasPreview, $("canvasEdit"), $("canvasResult")].forEach(c => {
+    c.width = w; c.height = h;
+  });
+  const sheet = $("canvasSheet");
+  sheet.width = 1181; sheet.height = 1772;
+  if (state.photoLoaded) {
+    renderPreview(); renderEdit(); renderResult(); renderSheet();
+  }
+}
+
+function drawTransformed(ctx, img, w, h, zoom, panX, panY) {
+  const ir = img.width / img.height;
+  const cr = w / h;
+  let baseW, baseH;
+  if (ir > cr) { baseH = h; baseW = baseH * ir; }
+  else { baseW = w; baseH = baseW / ir; }
+  const drawW = baseW * zoom;
+  const drawH = baseH * zoom;
+  const x = (w - drawW) / 2 + panX;
+  const y = (h - drawH) / 2 + panY;
+  ctx.drawImage(img, x, y, drawW, drawH);
+}
+
+function drawPhotoLayer(ctx, w, h) {
+  if (state.photoCutout) {
+    ctx.fillStyle = state.fond;
+    ctx.fillRect(0, 0, w, h);
+    const ir = state.photoCutout.width / state.photoCutout.height;
+    const cr = w / h;
+    let baseW, baseH;
+    if (ir > cr) { baseH = h; baseW = baseH * ir; }
+    else { baseW = w; baseH = baseW / ir; }
+    const drawW = baseW * state.zoom;
+    const drawH = baseH * state.zoom;
+    const x = (w - drawW) / 2 + state.panX;
+    const y = (h - drawH) / 2 + state.panY;
+    ctx.drawImage(state.photoCutout, x, y, drawW, drawH);
+    return true;
+  }
+  return false;
+}
+
+function renderPreview() {
+  const w = canvasPreview.width, h = canvasPreview.height;
+  ctxPreview.clearRect(0, 0, w, h);
+  ctxPreview.fillStyle = state.fond;
+  ctxPreview.fillRect(0, 0, w, h);
+  if (state.photoLoaded && state.photo) {
+    if (!drawPhotoLayer(ctxPreview, w, h)) {
+      drawTransformed(ctxPreview, state.photo, w, h, state.zoom, state.panX, state.panY);
+    }
+  }
+}
+
+function loadImageFromFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      state.photo = img;
+      state.photoLoaded = true;
+      state.photoCutout = null;
+      state.zoom = 1; state.panX = 0; state.panY = 0;
+      $("zoom").value = 100;
+      $("zoomLabel").textContent = "100%";
+      renderPreview();
+      $("btnNext2").disabled = false;
+      toast("Photo chargée ✅");
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+$("btnImport").addEventListener("click", () => $("fileInput").click());
+$("fileInput").addEventListener("change", (e) => loadImageFromFile(e.target.files[0]));
+
+$("btnCamera").addEventListener("click", async () => {
+  try {
+    if (state.stream) { state.stream.getTracks().forEach(t => t.stop()); state.stream = null; }
+    state.stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: {ideal:1280}, height: {ideal:720} }
+    });
+    const v = document.createElement("video");
+    v.srcObject = state.stream;
+    v.playsInline = true; v.muted = true;
+    await v.play();
+    if (!v.videoWidth) await new Promise(r => setTimeout(r, 300));
+    const tmp = document.createElement("canvas");
+    tmp.width = v.videoWidth || 640;
+    tmp.height = v.videoHeight || 480;
+    tmp.getContext("2d").drawImage(v, 0, 0, tmp.width, tmp.height);
+    const img = new Image();
+    img.onload = () => {
+      state.photo = img;
+      state.photoLoaded = true;
+      state.photoCutout = null;
+      state.zoom = 1; state.panX = 0; state.panY = 0;
+      $("zoom").value = 100;
+      $("zoomLabel").textContent = "100%";
+      renderPreview();
+      $("btnNext2").disabled = false;
+      toast("Photo capturée ✅");
+      state.stream.getTracks().forEach(t => t.stop());
+      state.stream = null;
+    };
+    img.src = tmp.toDataURL("image/jpeg", 0.92);
+  } catch (err) {
+    toast("Caméra indisponible : " + (err.message || "erreur"));
+  }
+});
+
+$("zoom").addEventListener("input", (e) => {
+  state.zoom = +e.target.value / 100;
+  $("zoomLabel").textContent = e.target.value + "%";
+  clampPan();
+  renderPreview(); renderEdit(); renderResult();
+});
+
+let drag = null;
+let pinch = null;
+
+stageEl.addEventListener("pointerdown", (e) => {
+  if (!state.photoLoaded) return;
+  stageEl.setPointerCapture(e.pointerId);
+  drag = { x: e.clientX, y: e.clientY, panX: state.panX, panY: state.panY };
+});
+stageEl.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const rect = canvasPreview.getBoundingClientRect();
+  const sx = canvasPreview.width / rect.width;
+  const sy = canvasPreview.height / rect.height;
+  state.panX = drag.panX + (e.clientX - drag.x) * sx;
+  state.panY = drag.panY + (e.clientY - drag.y) * sy;
+  clampPan();
+  renderPreview(); renderEdit(); renderResult();
+});
+stageEl.addEventListener("pointerup", () => { drag = null; });
+stageEl.addEventListener("pointercancel", () => { drag = null; });
+
+stageEl.addEventListener("touchstart", (e) => {
+  if (e.touches.length === 2) {
+    pinch = { d: dist(e.touches), zoom: state.zoom };
+    drag = null;
+  }
+}, {passive:true});
+stageEl.addEventListener("touchmove", (e) => {
+  if (e.touches.length === 2 && pinch) {
+    const d = dist(e.touches);
+    state.zoom = Math.max(1, Math.min(3, pinch.zoom * (d / pinch.d)));
+    $("zoom").value = Math.round(state.zoom * 100);
+    $("zoomLabel").textContent = Math.round(state.zoom * 100) + "%";
+    clampPan();
+    renderPreview(); renderEdit(); renderResult();
+  }
+}, {passive:true});
+stageEl.addEventListener("touchend", () => { pinch = null; });
+
+function dist(t) {
+  const dx = t[0].clientX - t[1].clientX;
+  const dy = t[0].clientY - t[1].clientY;
+  return Math.hypot(dx, dy);
+}
+
+function clampPan() {
+  const w = canvasPreview.width, h = canvasPreview.height;
+  if (!state.photoLoaded) return;
+  const ir = state.photo.width / state.photo.height;
+  const cr = w / h;
+  let baseW, baseH;
+  if (ir > cr) { baseH = h; baseW = baseH * ir; }
+  else { baseW = w; baseH = baseW / ir; }
+  const drawW = baseW * state.zoom;
+  const drawH = baseH * state.zoom;
+  const maxX = Math.max(0, (drawW - w) / 2);
+  const maxY = Math.max(0, (drawH - h) / 2);
+  state.panX = Math.max(-maxX, Math.min(maxX, state.panX));
+  state.panY = Math.max(-maxY, Math.min(maxY, state.panY));
+}
+
+$("btnResetPos").addEventListener("click", () => {
+  state.zoom = 1; state.panX = 0; state.panY = 0;
+  $("zoom").value = 100; $("zoomLabel").textContent = "100%";
+  renderPreview(); renderEdit(); renderResult();
+});
+
+$("btnBack2").addEventListener("click", () => goStep(1));
+$("btnNext2").addEventListener("click", () => goStep(3));
+
+/* ============================================================
+   ÉTAPE 3 — Retouche
+   ============================================================ */
+const canvasEdit = $("canvasEdit");
+const ctxEdit = canvasEdit.getContext("2d");
+
+function renderEdit() {
+  const w = canvasEdit.width, h = canvasEdit.height;
+  ctxEdit.clearRect(0, 0, w, h);
+  ctxEdit.fillStyle = state.fond;
+  ctxEdit.fillRect(0, 0, w, h);
+  if (state.photoLoaded && state.photo) {
+    ctxEdit.filter = buildFilter();
+    if (!drawPhotoLayer(ctxEdit, w, h)) {
+      drawTransformed(ctxEdit, state.photo, w, h, state.zoom, state.panX, state.panY);
+    }
+    ctxEdit.filter = "none";
+  }
+}
+
+function buildFilter() {
+  const b = 100 + state.brightness;
+  const c = 100 + state.contrast;
+  const s = 100 + state.saturation;
+  const sh = state.sharpness / 100;
+  const extra = 1 + sh * 0.35;
+  return `brightness(${b}%) contrast(${c * extra}%) saturate(${s}%)`;
+}
+
+$("bgRow").addEventListener("click", (e) => {
+  const btn = e.target.closest(".bg-sw");
+  if (!btn) return;
+  state.fond = btn.dataset.bg;
+  document.querySelectorAll(".bg-sw").forEach(b =>
+    b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+  renderPreview(); renderEdit(); renderResult();
+});
+
+["brightness","contrast","saturation","sharpness"].forEach(id => {
+  $(id).addEventListener("input", (e) => {
+    state[id] = +e.target.value;
+    renderEdit(); renderResult();
+  });
+});
+
+$("btnBack3").addEventListener("click", () => goStep(2));
+$("btnNext3").addEventListener("click", () => goStep(4));
+
+/* ============================================================
+   SUPPRESSION DE FOND — MediaPipe Selfie Segmentation
+   ============================================================ */
+const bgStatus = $("bgStatus");
+function setBgStatus(msg) { if (bgStatus) bgStatus.textContent = msg || ""; }
+
+let selfieSegmenter = null;
+
+function initSelfieSegmenter() {
+  if (selfieSegmenter) return selfieSegmenter;
+  selfieSegmenter = new SelfieSegmentation({
+    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`
+  });
+  selfieSegmenter.setOptions({ modelSelection: 1 });
+  return selfieSegmenter;
+}
+
+$("btnRemoveBgAi").addEventListener("click", async () => {
+  if (!state.photoLoaded || state.bgBusy) return;
+  if (typeof SelfieSegmentation === "undefined") {
+    toast("Bibliothèque IA non chargée (vérifiez votre connexion)");
+    return;
+  }
+  state.bgBusy = true;
+  setBgStatus("⏳ Analyse de la photo…");
+  $("btnRemoveBgAi").disabled = true;
+  $("btnRemoveBgFast").disabled = true;
+
+  try {
+    const segmenter = initSelfieSegmenter();
+    const w = canvasResult.width, h = canvasResult.height;
+
+    const tmp = document.createElement("canvas");
+    tmp.width = w; tmp.height = h;
+    tmp.getContext("2d").drawImage(state.photo, 0, 0, w, h);
+
+    await new Promise((resolve, reject) => {
+      segmenter.onResults((results) => {
+        try {
+          const cutout = document.createElement("canvas");
+          cutout.width = w; cutout.height = h;
+          const cutCtx = cutout.getContext("2d");
+
+          cutCtx.drawImage(results.segmentationMask, 0, 0, w, h);
+          cutCtx.globalCompositeOperation = "source-in";
+          cutCtx.drawImage(tmp, 0, 0, w, h);
+          cutCtx.globalCompositeOperation = "source-over";
+
+          const img = new Image();
+          img.onload = () => {
+            state.photoCutout = img;
+            setBgStatus("✅ Fond supprimé — choisissez une couleur de fond.");
+            toast("Fond supprimé ✅");
+            renderPreview(); renderEdit(); renderResult(); renderSheet();
+            $("btnResetBg").disabled = false;
+            resolve();
+          };
+          img.src = cutout.toDataURL("image/png");
+        } catch (e) { reject(e); }
+      });
+
+      segmenter.send({ image: tmp }).catch(reject);
+    });
+
+  } catch (e) {
+    console.error("[MediaPipe]", e);
+    setBgStatus("❌ Échec de l'IA. Essayez « Détourage rapide ».");
+    toast("Échec de la suppression IA");
+  } finally {
+    state.bgBusy = false;
+    $("btnRemoveBgAi").disabled = false;
+    $("btnRemoveBgFast").disabled = false;
+  }
+});
+
+$("btnRemoveBgFast").addEventListener("click", () => {
+  if (!state.photoLoaded || state.bgBusy) return;
+  setBgStatus("⚡ Détourage rapide en cours…");
+  state.bgBusy = true;
+  $("btnRemoveBgAi").disabled = true;
+  $("btnRemoveBgFast").disabled = true;
+
+  setTimeout(() => {
+    try {
+      const w = canvasResult.width, h = canvasResult.height;
+      const c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      const cx = c.getContext("2d");
+      cx.drawImage(state.photo, 0, 0, w, h);
+
+      const imgData = cx.getImageData(0, 0, w, h);
+      const d = imgData.data;
+
+      const sampleW = Math.floor(w * 0.15);
+      const sampleH = Math.floor(h * 0.1);
+      const sx = Math.floor((w - sampleW) / 2);
+      const sy = 4;
+      let rSum = 0, gSum = 0, bSum = 0, count = 0;
+      for (let y = sy; y < sy + sampleH; y++) {
+        for (let x = sx; x < sx + sampleW; x++) {
+          const i = (y * w + x) * 4;
+          rSum += d[i]; gSum += d[i+1]; bSum += d[i+2];
+          count++;
+        }
+      }
+      const br = rSum / count, bgc = gSum / count, bb = bSum / count;
+      const THRESHOLD = 70;
+
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i], g = d[i+1], b = d[i+2];
+        const dd = Math.sqrt((r-br)**2 + (g-bgc)**2 + (b-bb)**2);
+        if (dd < THRESHOLD) d[i+3] = 0;
+      }
+      cx.putImageData(imgData, 0, 0);
+
+      const img = new Image();
+      img.onload = () => {
+        state.photoCutout = img;
+        setBgStatus("✅ Détourage rapide appliqué.");
+        toast("Détourage rapide ✅");
+        renderPreview(); renderEdit(); renderResult(); renderSheet();
+        $("btnResetBg").disabled = false;
+      };
+      img.src = c.toDataURL("image/png");
+    } catch (e) {
+      console.error(e);
+      setBgStatus("❌ Détourage rapide échoué.");
+    } finally {
+      state.bgBusy = false;
+      $("btnRemoveBgAi").disabled = false;
+      $("btnRemoveBgFast").disabled = false;
+    }
+  }, 50);
+});
+
+$("btnResetBg").addEventListener("click", () => {
+  state.photoCutout = null;
+  setBgStatus("↺ Détourage annulé. Photo d'origine restaurée.");
+  toast("Détourage réinitialisé");
+  renderPreview(); renderEdit(); renderResult(); renderSheet();
+  $("btnResetBg").disabled = true;
+});
+
+/* ============================================================
+   ÉTAPE 4 — Export
+   ============================================================ */
+const canvasResult = $("canvasResult");
+const ctxResult = canvasResult.getContext("2d");
+
+function renderResult() {
+  const w = canvasResult.width, h = canvasResult.height;
+  ctxResult.clearRect(0, 0, w, h);
+  ctxResult.fillStyle = state.fond;
+  ctxResult.fillRect(0, 0, w, h);
+  if (state.photoLoaded && state.photo) {
+    ctxResult.filter = buildFilter();
+    if (!drawPhotoLayer(ctxResult, w, h)) {
+      drawTransformed(ctxResult, state.photo, w, h, state.zoom, state.panX, state.panY);
+    }
+    ctxResult.filter = "none";
+  }
+}
+
+const canvasSheet = $("canvasSheet");
+const ctxSheet = canvasSheet.getContext("2d");
+
+function renderSheet() {
+  const W = canvasSheet.width, H = canvasSheet.height;
+  ctxSheet.fillStyle = "#ffffff";
+  ctxSheet.fillRect(0, 0, W, H);
+  const n = state.sheetCount;
+  let cols, rows;
+  if (n === 2) { cols = 2; rows = 1; }
+  else if (n === 4) { cols = 2; rows = 2; }
+  else if (n === 6) { cols = 3; rows = 2; }
+  else { cols = 4; rows = 2; }
+
+  const margin = 40, gap = 20;
+  const pw = (W - margin*2 - gap*(cols-1)) / cols;
+  const ph = (H - margin*2 - gap*(rows-1)) / rows;
+  const targetRatio = canvasResult.width / canvasResult.height;
+  const cw = pw, ch = cw / targetRatio;
+  const scale = Math.min(1, ch / ph);
+  const rw = cw * scale, rh = ch * scale;
+
+  const startX = (W - (cols*rw + gap*(cols-1))) / 2;
+  const startY = (H - (rows*rh + gap*(rows-1))) / 2;
+
+  let idx = 0;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (idx >= n) break;
+      const x = startX + c*(rw+gap);
+      const y = startY + r*(rh+gap);
+      ctxSheet.drawImage(canvasResult, x, y, rw, rh);
+      ctxSheet.strokeStyle = "#d0d0d0";
+      ctxSheet.lineWidth = 1;
+      ctxSheet.setLineDash([6,6]);
+      ctxSheet.strokeRect(x - gap/2, y - gap/2, rw + gap, rh + gap);
+      ctxSheet.setLineDash([]);
+      idx++;
+    }
+  }
+}
+
+$("sheetOpt").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-n]");
+  if (!btn) return;
+  state.sheetCount = +btn.dataset.n;
+  document.querySelectorAll("#sheetOpt button").forEach(b =>
+    b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+  renderSheet();
+});
+
+$("btnDownloadJpg").addEventListener("click", () => tryDownload("jpg", "photo"));
+$("btnDownloadPng").addEventListener("click", () => tryDownload("png", "photo"));
+$("btnDownloadSheet").addEventListener("click", () => tryDownload("jpg", "sheet"));
+
+function tryDownload(format, what) {
+  if (!state.photoLoaded) { toast("Aucune photo à télécharger"); return; }
+  if (!state.paid) openPayModal(() => doDownload(format, what));
+  else doDownload(format, what);
+}
+
+let pendingDownload = null;
+function openPayModal(afterPay) {
+  pendingDownload = afterPay;
+  $("payModal").classList.remove("hide");
+  $("btnPayNow").disabled = false;
+  $("btnPayNow").textContent = "Payer 500 FCFA";
+  $("paySpinner").style.display = "none";
+  $("payHint").textContent = "";
+  $("btnPayNow").focus();
+}
+function closePayModal() {
+  $("payModal").classList.add("hide");
+  pendingDownload = null;
+}
+$("btnCancelPay").addEventListener("click", closePayModal);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("payModal").classList.contains("hide")) closePayModal();
+});
+
+$("btnPayNow").addEventListener("click", () => {
+  $("btnPayNow").disabled = true;
+  $("paySpinner").style.display = "block";
+  $("payHint").textContent = "Paiement en cours…";
+  setTimeout(() => {
+    state.paid = true;
+    $("paySpinner").style.display = "none";
+    $("payHint").textContent = "✅ Paiement confirmé. Téléchargement en cours…";
+    setTimeout(() => {
+      const cb = pendingDownload;
+      closePayModal();
+      if (cb) cb();
+    }, 600);
+  }, 2000);
+});
+
+function doDownload(format, what) {
+  const canvas = what === "sheet" ? canvasSheet : canvasResult;
+  const mime = format === "png" ? "image/png" : "image/jpeg";
+  const ext = format === "png" ? "png" : "jpg";
+  const quality = format === "png" ? undefined : 0.92;
+  const suffix = what === "sheet" ? "-planche-10x15" : "";
+  const name = `photo-identite-lefranc${suffix}-${Date.now()}.${ext}`;
+
+  canvas.toBlob((blob) => {
+    if (!blob) { toast("Erreur de génération"); return; }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast(`✅ ${what === "sheet" ? "Planche" : "Photo"} téléchargée (${ext.toUpperCase()}) !`);
+  }, mime, quality);
+}
+
+$("btnBack4").addEventListener("click", () => goStep(3));
+$("btnRestart").addEventListener("click", () => {
+  state.photo = null; state.photoLoaded = false; state.paid = false;
+  state.photoCutout = null;
+  state.zoom = 1; state.panX = 0; state.panY = 0;
+  state.brightness = state.contrast = state.saturation = state.sharpness = 0;
+  ["brightness","contrast","saturation","sharpness"].forEach(id => $(id).value = 0);
+  $("zoom").value = 100; $("zoomLabel").textContent = "100%";
+  state.fond = "#ffffff";
+  document.querySelectorAll(".bg-sw").forEach(b =>
+    b.setAttribute("aria-pressed", b.dataset.bg === "#ffffff" ? "true" : "false"));
+  $("btnNext2").disabled = true;
+  $("btnResetBg").disabled = true;
+  renderPreview(); renderEdit(); renderResult();
+  goStep(1);
+});
+
+/* ============================================================
+   TOAST
+   ============================================================ */
+let toastTimer = null;
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2400);
+}
+
+/* ============================================================
+   INITIALISATION
+   ============================================================ */
+updateFormatInfo();
+resizeCanvases();
+renderPreview();
+renderEdit();
+renderResult();
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
