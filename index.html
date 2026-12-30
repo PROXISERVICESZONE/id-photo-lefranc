@@ -844,16 +844,16 @@ drawTransformed(tmp.getContext("2d"), state.photo, w, h, state.zoom, state.panX,
     cutout.width = w; cutout.height = h;
     const cutCtx = cutout.getContext("2d");
 
-    // 1) Récupère le masque de segmentation
+    // 1) Récupère le masque
     const maskCanvas = document.createElement("canvas");
     maskCanvas.width = w; maskCanvas.height = h;
     const maskCtx = maskCanvas.getContext("2d");
     maskCtx.drawImage(results.segmentationMask, 0, 0, w, h);
 
-    // 2) Seuillage (garde les bords du visage — seuil plus bas = moins de rognage)
+    // 2) Seuillage à 70 (préserve les bords du visage)
     const maskData = maskCtx.getImageData(0, 0, w, h);
     const md = maskData.data;
-    const THRESHOLD = 100;  // ← était 128, on baisse pour préserver le visage
+    const THRESHOLD = 70;
 
     for (let i = 0; i < md.length; i += 4) {
       const lum = md[i];
@@ -863,12 +863,7 @@ drawTransformed(tmp.getContext("2d"), state.photo, w, h, state.zoom, state.panX,
     }
     maskCtx.putImageData(maskData, 0, 0);
 
-    // 3) Léger adoucissement (blur 0.5px) — anti-aliasing SANS éroder
-    maskCtx.filter = "blur(0.5px)";
-    maskCtx.drawImage(maskCanvas, 0, 0);
-    maskCtx.filter = "none";
-
-    // 4) Applique le masque sur la photo
+    // 3) Applique le masque sur la photo
     cutCtx.drawImage(maskCanvas, 0, 0, w, h);
     cutCtx.globalCompositeOperation = "source-in";
     cutCtx.drawImage(tmp, 0, 0, w, h);
