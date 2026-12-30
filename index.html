@@ -215,7 +215,39 @@ footer{padding:12px;text-align:center;font-size:.78rem;color:var(--muted)}
       </select>
 
       <div class="format-box" id="formatBox">
-        <div>
+        <div>      <div class="format-box" style="margin-top:12px">
+        <div style="flex:1">
+          <label for="dpi" style="margin:0 0 4px">Résolution</label>
+          <select id="dpi" aria-label="Résolution">
+            <option value="300" selected>300 DPI (impression)</option>
+            <option value="600">600 DPI (haute qualité)</option>
+            <option value="150">150 DPI (web, léger)</option>
+          </select>
+        </div>
+        <div style="flex:1">
+          <label for="customSize" style="margin:0 0 4px">Taille en pixels</label>
+                    <select id="customSize" aria-label="Taille en pixels">
+            <option value="auto" selected>Automatique (selon format)</option>
+            <option value="50x50">50 × 50 (mini web)</option>
+            <option value="100x100">100 × 100 (web carré)</option>
+            <option value="120x150">120 × 150 (formulaire 4:5)</option>
+            <option value="150x200">150 × 200 (formulaire 3:4)</option>
+            <option value="200x200">200 × 200 (carré)</option>
+            <option value="240x320">240 × 320 (web 3:4)</option>
+            <option value="300x300">300 × 300 (carré)</option>
+            <option value="413x531">413 × 531 (35×45mm)</option>
+            <option value="480x640">480 × 640 (visa e-visa)</option>
+            <option value="600x600">600 × 600 (carré)</option>
+            <option value="custom">Personnalisé…</option>
+          </select>
+        </div>
+      </div>
+      <div id="customSizeBox" class="hide" style="margin-top:8px">
+        <label for="customW">Largeur (px)</label>
+        <input type="number" id="customW" min="100" max="2000" value="413" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin-bottom:8px">
+        <label for="customH">Hauteur (px)</label>
+        <input type="number" id="customH" min="100" max="2000" value="531" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)">
+      </div>
           <b id="formatLabel">35 × 45 mm</b><br>
           <small id="formatRules">Fond blanc • Visage 70-80%</small>
         </div>
@@ -449,7 +481,10 @@ function updateFormatInfo() {
   if (!doc) return;
   const m = String(doc.format).match(/(\d+)\s*x\s*(\d+)/i);
   if (m) state.format = {w:+m[1], h:+m[2]};
-  $("formatLabel").textContent = doc.format.replace("mm"," mm").replace("x"," × ");
+  $("formatLabel").textContent = doc.format.replace("mm"," mm").replace("x"," × ");const dpi = $("dpi") ? +$("dpi").value : 300;
+const pxW = Math.round(state.format.w * dpi / 25.4);
+const pxH = Math.round(state.format.h * dpi / 25.4);
+$("formatLabel").textContent += "  (" + pxW + " × " + pxH + " px)";
   $("formatRules").textContent = doc.regles + " • Fond " + doc.fond;
   $("formatBg").textContent = "Fond " + doc.fond.split(" ")[0];
   resizeCanvases();
@@ -458,7 +493,7 @@ function updateFormatInfo() {
 paysSelect.addEventListener("change", () => {
   state.pays = paysSelect.value;
   const docs = Object.keys(FORMATS[state.pays].documents);
-  const docSel = $("doc");
+  const docSel = $("doc");btnRestart
   docSel.innerHTML = "";
   const labels = {cni:"Carte nationale d'identité", visa:"Visa", passeport:"Passeport"};
   docs.forEach(d => {
@@ -472,6 +507,24 @@ paysSelect.addEventListener("change", () => {
 $("doc").addEventListener("change", (e) => {
   state.doc = e.target.value;
   updateFormatInfo();
+});$("dpi").addEventListener("change", () => {
+  resizeCanvases();
+  if (state.photoLoaded) {
+    renderPreview(); renderEdit(); renderResult(); renderSheet();
+  }
+});
+
+$("customSize").addEventListener("change", () => {
+  const v = $("customSize").value;
+  $("customSizeBox").classList.toggle("hide", v !== "custom");
+  resizeCanvases();
+});
+
+$("customW").addEventListener("input", () => {
+  if ($("customSize").value === "custom") resizeCanvases();
+});
+$("customH").addEventListener("input", () => {
+  if ($("customSize").value === "custom") resizeCanvases();
 });
 
 $("btnNext1").addEventListener("click", () => goStep(2));
@@ -497,8 +550,24 @@ const ctxPreview = canvasPreview.getContext("2d");
 const stageEl = $("stage");
 
 function resizeCanvases() {
-  const w = mmToPx(state.format.w);
-  const h = mmToPx(state.format.h);
+  // Calcule les dimensions en pixels selon :
+  // 1. Le format pays (mm) + DPI
+  // 2. OU la taille personnalisée
+  let w, h;
+  const custom = $("customSize") ? $("customSize").value : "auto";
+  const dpi = $("dpi") ? +$("dpi").value : 300;
+
+  if (custom === "auto") {
+    w = Math.round(state.format.w * dpi / 25.4);
+    h = Math.round(state.format.h * dpi / 25.4);
+  } else if (custom === "custom") {
+    w = +$("customW").value || 413;
+    h = +$("customH").value || 531;
+  } else {
+    const m = custom.match(/(\d+)x(\d+)/);
+    if (m) { w = +m[1]; h = +m[2]; }
+  }
+
   [canvasPreview, $("canvasEdit"), $("canvasResult")].forEach(c => {
     c.width = w; c.height = h;
   });
@@ -1024,7 +1093,9 @@ $("btnRestart").addEventListener("click", () => {
   state.fond = "#ffffff";
   document.querySelectorAll(".bg-sw").forEach(b =>
     b.setAttribute("aria-pressed", b.dataset.bg === "#ffffff" ? "true" : "false"));
-  $("btnNext2").disabled = true;
+  $("btnNext2").disabled = true;if ($("dpi")) $("dpi").value = "300";
+if ($("customSize")) $("customSize").value = "auto";
+if ($("customSizeBox")) $("customSizeBox").classList.add("hide");
   $("btnResetBg").disabled = true;
   renderPreview(); renderEdit(); renderResult();
   goStep(1);
