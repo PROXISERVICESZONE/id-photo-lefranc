@@ -839,28 +839,60 @@ drawTransformed(tmp.getContext("2d"), state.photo, w, h, state.zoom, state.panX,
 
     await new Promise((resolve, reject) => {
       segmenter.onResults((results) => {
-        try {
-          const cutout = document.createElement("canvas");
-          cutout.width = w; cutout.height = h;
-          const cutCtx = cutout.getContext("2d");
+  try {
+    const cutout = document.createElement("canvas");
+    cutout.width = w; cutout.height = h;
+    const cutCtx = cutout.getContext("2d");
 
-          cutCtx.drawImage(results.segmentationMask, 0, 0, w, h);
-          cutCtx.globalCompositeOperation = "source-in";
-          cutCtx.drawImage(tmp, 0, 0, w, h);
-          cutCtx.globalCompositeOperation = "source-over";
+    // 1) Récupère le masque de segmentation
+    const maskCanvas = document.createElement("canvas");
+    maskCanvas.width = w; maskCanvas.height = h;
+    const maskCtx = maskCanvas.getContext("2d");
+    maskCtx.drawImage(results.segmentationMask, 0, 0, w, h);
 
-          const img = new Image();
-          img.onload = () => {
-            state.photoCutout = img;
-            setBgStatus("✅ Fond supprimé — choisissez une couleur de fond.");
-            toast("Fond supprimé ✅");
-            renderPreview(); renderEdit(); renderResult(); renderSheet();
-            $("btnResetBg").disabled = false;
-            resolve();
-          };
-          img.src = cutout.toDataURL("image/png");
-        } catch (e) { reject(e); }
-      });
+    // 2) Seuillage + lissage du masque (améliore les contours)
+    const maskData = maskCtx.getImageData(0, 0, w, h);
+    const md = maskData.data;
+    const THRESHOLD = 128;
+
+    for (let i = 0; i < md.length; i += 4) {
+      // Alpha = luminance du masque
+      const lum = md[i]; // rouge = luminance (le masque est en niveaux de gris)
+      // Seuillage net : au-dessus du seuil = 255, sinon 0
+      const alpha = lum > THRESHOLD ? 255 : 0;
+      md[i] = 255;       // R
+      md[i+1] = 255;     // G
+      md[i+2] = 255;     // B
+      md[i+3] = alpha;   // A
+    }
+    maskCtx.putImageData(maskData, 0, 0);
+
+    // 3) Érosion puis dilatation légère (morphologie)
+    //    On fait un mini "gaussian blur" sur le masque pour adoucir les bords
+    maskCtx.globalCompositeOperation = "multiply";
+    maskCtx.filter = "blur(1px)";
+    maskCtx.drawImage(maskCanvas, 0, 0);
+    maskCtx.filter = "none";
+    maskCtx.globalCompositeOperation = "source-over";
+
+    // 4) Applique le masque sur la photo
+    cutCtx.drawImage(maskCanvas, 0, 0, w, h);
+    cutCtx.globalCompositeOperation = "source-in";
+    cutCtx.drawImage(tmp, 0, 0, w, h);
+    cutCtx.globalCompositeOperation = "source-over";
+
+    const img = new Image();
+    img.onload = () => {
+      state.photoCutout = img;
+      setBgStatus("✅ Fond supprimé — choisissez une couleur de fond.");
+      toast("Fond supprimé ✅");
+      renderPreview(); renderEdit(); renderResult(); renderSheet();
+      $("btnResetBg").disabled = false;
+      resolve();
+    };
+    img.src = cutout.toDataURL("image/png");
+  } catch (e) { reject(e); }
+});
 
       segmenter.send({ image: tmp }).catch(reject);
     });
